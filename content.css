@@ -26,11 +26,12 @@
   unicode-bidi: isolate !important;
 }
 
-/* Inline technical fragments should stay isolated inside RTL paragraphs. */
+/* Inline technical fragments stay isolated inside RTL paragraphs without
+   changing their inline layout. */
 .smart-bidi-enabled :not(pre) > code,
 .smart-bidi-enabled kbd,
 .smart-bidi-enabled samp {
-  display: inline-block;
+  unicode-bidi: isolate !important;
 }
 
 /* Inputs use dir=auto, while JS only chooses visual alignment. */

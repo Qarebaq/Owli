@@ -1,46 +1,117 @@
 const api = globalThis.browser ?? globalThis.chrome;
+const { DEFAULT_SETTINGS, normalizeHostname, sanitizeSettings } = globalThis.OwliSettings;
 
-let settings = {
-  enabled: true,
-  mode: "auto",
-  siteOverrides: {},
-  exceptions: []
-};
+const $ = (id) => document.getElementById(id);
+
+const navLinks = [...document.querySelectorAll(".nav-link")];
+const sections = [...document.querySelectorAll(".section")];
+const globalEnabledInput = $("globalEnabled");
+const modeInputs = [...document.querySelectorAll("input[name='mode']")];
+const addSiteForm = $("addSiteForm");
+const newSiteInput = $("newSiteInput");
+const inputError = $("inputError");
+const exceptionList = $("exceptionList");
+const noExceptions = $("noExceptions");
+const exceptionCount = $("exceptionCount");
+const clearExceptionsBtn = $("clearExceptions");
+const overrideList = $("overrideList");
+const noOverrides = $("noOverrides");
+const overrideCount = $("overrideCount");
+const clearOverridesBtn = $("clearOverrides");
+const exportBtn = $("exportSettings");
+const importBtn = $("importSettings");
+const importFileInput = $("importFile");
+const dataStatus = $("dataStatus");
+const versionElement = $("extVersion");
+
+let settings = sanitizeSettings(DEFAULT_SETTINGS);
+let errorTimer;
+let statusTimer;
+
+function faNumber(value) {
+  return value.toLocaleString("fa-IR");
+}
+
+function showError(message) {
+  if (!inputError) return;
+  inputError.textContent = message;
+  clearTimeout(errorTimer);
+  if (message) {
+    errorTimer = setTimeout(() => {
+      inputError.textContent = "";
+    }, 3000);
+  }
+}
+
+function showDataStatus(message, type = "") {
+  if (!dataStatus) return;
+  dataStatus.textContent = message;
+  dataStatus.classList.toggle("is-success", type === "success");
+  dataStatus.classList.toggle("is-error", type === "error");
+  clearTimeout(statusTimer);
+  if (message) {
+    statusTimer = setTimeout(() => {
+      dataStatus.textContent = "";
+      dataStatus.classList.remove("is-success", "is-error");
+    }, 4000);
+  }
+}
+
+async function persist(patch) {
+  try {
+    await api.storage.local.set(patch);
+    return true;
+  } catch (error) {
+    console.error("Owli: failed to save settings", error);
+    showDataStatus("ذخیره تنظیمات با خطا مواجه شد.", "error");
+    return false;
+  }
+}
 
 // Navigation
-document.querySelectorAll(".nav-link").forEach((link) => {
+function showSection(requested, { updateHash = true } = {}) {
+  const validSection = sections.some((section) => section.id === requested)
+    ? requested
+    : "general";
+
+  navLinks.forEach((link) => {
+    const active = link.dataset.section === validSection;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+
+  sections.forEach((section) => {
+    section.classList.toggle("active", section.id === validSection);
+  });
+
+  if (updateHash) {
+    try {
+      history.replaceState(null, "", `#${validSection}`);
+    } catch (_) {
+      // Ignore history restrictions in unusual browser contexts.
+    }
+  }
+}
+
+navLinks.forEach((link) => {
   link.addEventListener("click", (event) => {
     event.preventDefault();
-
-    const target = link.dataset.section;
-
-    document.querySelectorAll(".nav-link").forEach((item) => {
-      item.classList.remove("active");
-    });
-
-    document.querySelectorAll(".section").forEach((section) => {
-      section.classList.remove("active");
-    });
-
-    link.classList.add("active");
-    document.getElementById(target)?.classList.add("active");
+    showSection(link.dataset.section);
   });
 });
 
-// Remove a site from exceptions
+window.addEventListener("hashchange", () => {
+  showSection(location.hash.slice(1), { updateHash: false });
+});
+
+// Exceptions
 async function removeException(site) {
-  settings.exceptions = settings.exceptions.filter(
-    (savedSite) => savedSite !== site
-  );
-
-  await api.storage.local.set({
-    exceptions: settings.exceptions
-  });
-
+  settings.exceptions = settings.exceptions.filter((savedSite) => savedSite !== site);
+  await persist({ exceptions: settings.exceptions });
   renderExceptions();
 }
 
-// Create an exception item safely
 function createExceptionItem(site) {
   const li = document.createElement("li");
   li.className = "exception-item";
@@ -48,6 +119,7 @@ function createExceptionItem(site) {
   const domain = document.createElement("span");
   domain.className = "domain";
   domain.textContent = site;
+  domain.title = site;
 
   const badge = document.createElement("span");
   badge.className = "mode-badge";
@@ -56,149 +128,252 @@ function createExceptionItem(site) {
   const removeButton = document.createElement("button");
   removeButton.className = "remove-btn";
   removeButton.type = "button";
-  removeButton.dataset.site = site;
-  removeButton.title = "حذف";
+  removeButton.title = `حذف ${site}`;
+  removeButton.setAttribute("aria-label", `حذف ${site} از استثناها`);
   removeButton.textContent = "×";
 
   removeButton.addEventListener("click", async () => {
     await removeException(site);
   });
 
-  li.appendChild(domain);
-  li.appendChild(badge);
-  li.appendChild(removeButton);
-
+  li.append(domain, badge, removeButton);
   return li;
 }
 
-// Render exceptions list
 function renderExceptions() {
-  const list = settings.exceptions ?? [];
-  const ul = document.getElementById("exceptionList");
-  const empty = document.getElementById("noExceptions");
+  if (!exceptionList || !noExceptions) return;
 
-  if (!ul || !empty) return;
-
-  // Safe replacement for: ul.innerHTML = "";
-  ul.replaceChildren();
-
-  empty.style.display = list.length ? "none" : "";
+  const list = settings.exceptions;
+  exceptionList.replaceChildren();
+  noExceptions.hidden = list.length > 0;
+  if (exceptionCount) exceptionCount.textContent = faNumber(list.length);
+  if (clearExceptionsBtn) clearExceptionsBtn.hidden = list.length === 0;
 
   list.forEach((site) => {
-    ul.appendChild(createExceptionItem(site));
+    exceptionList.appendChild(createExceptionItem(site));
   });
 }
 
-// Validate and normalize domain input
-function normalizeDomain(raw) {
-  let value = raw.trim().toLowerCase();
-
-  // Remove protocol
-  value = value.replace(/^https?:\/\//, "");
-
-  // Remove path, query and hash
-  value = value.split("/")[0];
-  value = value.split("?")[0];
-  value = value.split("#")[0];
-
-  // Remove port
-  value = value.replace(/:\d+$/, "");
-
-  if (!value) return null;
-
-  // No spaces allowed
-  if (/\s/.test(value)) return null;
-
-  // Domain should contain at least one dot
-  if (!value.includes(".")) return null;
-
-  return value;
+// Per-site overrides
+async function removeOverride(site) {
+  const next = { ...settings.siteOverrides };
+  delete next[site];
+  settings.siteOverrides = next;
+  await persist({ siteOverrides: settings.siteOverrides });
+  renderOverrides();
 }
 
-// Add site
-const input = document.getElementById("newSiteInput");
-const addBtn = document.getElementById("addSiteBtn");
-const errEl = document.getElementById("inputError");
+function createOverrideItem(site, enabled) {
+  const li = document.createElement("li");
+  li.className = "exception-item";
 
-let errorTimer;
+  const domain = document.createElement("span");
+  domain.className = "domain";
+  domain.textContent = site;
+  domain.title = site;
 
-function showError(message) {
-  if (!errEl) return;
+  const badge = document.createElement("span");
+  badge.className = `mode-badge ${enabled ? "mode-badge--on" : "mode-badge--off"}`;
+  badge.textContent = enabled ? "فعال" : "غیرفعال";
 
-  errEl.textContent = message;
+  const removeButton = document.createElement("button");
+  removeButton.className = "remove-btn";
+  removeButton.type = "button";
+  removeButton.title = `حذف تنظیم ${site}`;
+  removeButton.setAttribute("aria-label", `حذف تنظیم اختصاصی ${site}`);
+  removeButton.textContent = "×";
 
-  clearTimeout(errorTimer);
+  removeButton.addEventListener("click", async () => {
+    await removeOverride(site);
+  });
 
-  errorTimer = setTimeout(() => {
-    errEl.textContent = "";
-  }, 2500);
+  li.append(domain, badge, removeButton);
+  return li;
 }
 
-async function addSite() {
-  if (!input) return;
+function renderOverrides() {
+  if (!overrideList || !noOverrides) return;
 
-  const domain = normalizeDomain(input.value);
+  const entries = Object.entries(settings.siteOverrides).sort(([a], [b]) =>
+    a.localeCompare(b)
+  );
+
+  overrideList.replaceChildren();
+  noOverrides.hidden = entries.length > 0;
+  if (overrideCount) overrideCount.textContent = faNumber(entries.length);
+  if (clearOverridesBtn) clearOverridesBtn.hidden = entries.length === 0;
+
+  for (const [site, enabled] of entries) {
+    overrideList.appendChild(createOverrideItem(site, enabled));
+  }
+}
+
+function renderSettingsControls() {
+  if (globalEnabledInput) globalEnabledInput.checked = settings.enabled;
+
+  modeInputs.forEach((inputElement) => {
+    inputElement.checked = inputElement.value === settings.mode;
+  });
+}
+
+function renderAll() {
+  renderSettingsControls();
+  renderExceptions();
+  renderOverrides();
+}
+
+// Add exception
+function addSite() {
+  if (!newSiteInput) return;
+
+  const domain = normalizeHostname(newSiteInput.value);
 
   if (!domain) {
-    showError("آدرس معتبر نیست.");
+    showError("آدرس معتبر نیست. مثال: github.com");
+    newSiteInput.focus();
     return;
   }
 
-  const exceptions = settings.exceptions ?? [];
-
-  if (exceptions.includes(domain)) {
+  if (settings.exceptions.includes(domain)) {
     showError("این سایت قبلاً اضافه شده.");
+    newSiteInput.focus();
     return;
   }
 
-  settings.exceptions = [...exceptions, domain];
-
-  await api.storage.local.set({
-    exceptions: settings.exceptions
-  });
-
-  input.value = "";
+  settings.exceptions = [...settings.exceptions, domain];
+  newSiteInput.value = "";
+  showError("");
   renderExceptions();
+  persist({ exceptions: settings.exceptions });
+  newSiteInput.focus();
 }
 
-addBtn?.addEventListener("click", addSite);
+addSiteForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  addSite();
+});
 
-input?.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") {
-    event.preventDefault();
-    addSite();
-  }
+newSiteInput?.addEventListener("input", () => {
+  if (inputError?.textContent) showError("");
 });
 
 // Global enabled toggle
-const globalEnabledInput = document.getElementById("globalEnabled");
-
 globalEnabledInput?.addEventListener("change", async () => {
   settings.enabled = globalEnabledInput.checked;
-
-  await api.storage.local.set({
-    enabled: settings.enabled
-  });
+  await persist({ enabled: settings.enabled });
 });
 
 // Mode radios
-document.querySelectorAll("input[name='mode']").forEach((inputElement) => {
+modeInputs.forEach((inputElement) => {
   inputElement.addEventListener("change", async () => {
     if (!inputElement.checked) return;
-
     settings.mode = inputElement.value;
-
-    await api.storage.local.set({
-      mode: settings.mode
-    });
+    await persist({ mode: settings.mode });
   });
+});
+
+// Clear helpers
+clearExceptionsBtn?.addEventListener("click", async () => {
+  if (!settings.exceptions.length) return;
+  settings.exceptions = [];
+  await persist({ exceptions: [] });
+  renderExceptions();
+});
+
+clearOverridesBtn?.addEventListener("click", async () => {
+  if (!Object.keys(settings.siteOverrides).length) return;
+  settings.siteOverrides = {};
+  await persist({ siteOverrides: {} });
+  renderOverrides();
+});
+
+// Import / export
+exportBtn?.addEventListener("click", () => {
+  const payload = {
+    app: "Owli",
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    settings: sanitizeSettings(settings)
+  };
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json"
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `owli-settings-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showDataStatus("فایل تنظیمات ساخته شد.", "success");
+});
+
+importBtn?.addEventListener("click", () => {
+  if (!importFileInput) return;
+  importFileInput.value = "";
+  importFileInput.click();
+});
+
+importFileInput?.addEventListener("change", async () => {
+  const file = importFileInput.files?.[0];
+  if (!file) return;
+
+  if (file.size > 1024 * 1024) {
+    showDataStatus("حجم فایل بیش از حد مجاز است.", "error");
+    importFileInput.value = "";
+    return;
+  }
+
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const raw =
+      parsed && typeof parsed === "object" && parsed.settings && typeof parsed.settings === "object"
+        ? parsed.settings
+        : parsed;
+
+    const hasKnownKey =
+      raw &&
+      typeof raw === "object" &&
+      !Array.isArray(raw) &&
+      ["enabled", "mode", "siteOverrides", "exceptions"].some((key) => key in raw);
+
+    if (!hasKnownKey) throw new Error("Unrecognized settings file");
+
+    settings = sanitizeSettings(raw);
+    await api.storage.local.set(settings);
+    renderAll();
+    showDataStatus("تنظیمات با موفقیت وارد شد.", "success");
+  } catch (error) {
+    console.error("Owli: failed to import settings", error);
+    showDataStatus("فایل تنظیمات معتبر نیست.", "error");
+  } finally {
+    importFileInput.value = "";
+  }
+});
+
+// Keep the page in sync with changes made from the popup or another settings tab.
+api.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+
+  let changed = false;
+  for (const key of ["enabled", "mode", "siteOverrides", "exceptions"]) {
+    if (key in changes) {
+      settings = { ...settings, [key]: changes[key].newValue };
+      changed = true;
+    }
+  }
+
+  if (!changed) return;
+  settings = sanitizeSettings(settings);
+  renderAll();
 });
 
 // Version
 try {
   const manifest = api.runtime.getManifest();
-  const versionElement = document.getElementById("extVersion");
-
   if (versionElement) {
     versionElement.textContent = `نسخه ${manifest.version}`;
   }
@@ -209,39 +384,18 @@ try {
 // Initialize
 (async () => {
   try {
-    const stored = await api.storage.local.get(settings);
-
-    settings = {
-      ...settings,
-      ...stored
-    };
-
-    if (!Array.isArray(settings.exceptions)) {
-      settings.exceptions = [];
-    }
-
-    if (globalEnabledInput) {
-      globalEnabledInput.checked = settings.enabled;
-    }
-
-    document.querySelectorAll("input[name='mode']").forEach((inputElement) => {
-      inputElement.checked = inputElement.value === settings.mode;
-    });
-
-    renderExceptions();
-
-    // Open a requested section:
-    // settings.html?section=exceptions
-    const params = new URLSearchParams(location.search);
-    const section = params.get("section");
-
-    if (section) {
-      document
-        .querySelector(`.nav-link[data-section="${section}"]`)
-        ?.click();
-    }
+    const stored = await api.storage.local.get(sanitizeSettings(DEFAULT_SETTINGS));
+    settings = sanitizeSettings(stored);
   } catch (error) {
     console.error("Failed to load settings:", error);
     showError("خطا در بارگذاری تنظیمات.");
   }
+
+  renderAll();
+
+  const params = new URLSearchParams(location.search);
+  const requestedSection = params.get("section") || location.hash.slice(1) || "general";
+  showSection(requestedSection, {
+    updateHash: Boolean(params.get("section") || location.hash.slice(1))
+  });
 })();

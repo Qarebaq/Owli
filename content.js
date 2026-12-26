@@ -2,9 +2,13 @@
   "use strict";
 
   const api = globalThis.browser ?? globalThis.chrome;
+  const bidi = globalThis.OwliBidi;
+  const { DEFAULT_SETTINGS, sanitizeSettings } = globalThis.OwliSettings;
+
   const ROOT_CLASS = "smart-bidi-enabled";
   const PROCESSED = "data-smart-bidi";
-  const ORIGINAL_DIR = "data-smart-bidi-original-dir";
+  const STYLE_PROPS = ["direction", "text-align", "unicode-bidi"];
+  const RELEVANT_STORAGE_KEYS = new Set(["enabled", "mode", "siteOverrides", "exceptions"]);
 
   // Only real text blocks are processed. Large message/container elements are
   // intentionally excluded because styling both parent and child breaks mixed text.
@@ -24,109 +28,135 @@
     "[role='textbox']"
   ].join(",");
 
-  const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/u;
-  const LATIN_RE = /[A-Za-z\u00C0-\u024F]/u;
-  const STRONG_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFFA-Za-z\u00C0-\u024F]/gu;
+  const EXCLUDED_SELECTOR = [
+    "pre", "code", "kbd", "samp", "svg", "math",
+    "script", "style", "select", "option",
+    "[contenteditable='false']",
+    "[aria-hidden='true']"
+  ].join(",");
 
-  let settings = { exceptions: [],
-    enabled: true,
-    mode: "auto",
-    siteOverrides: {}
-  };
-
+  let settings = sanitizeSettings(DEFAULT_SETTINGS);
   const hostname = location.hostname;
 
+  // Stores the page's original dir attribute and inline bidi styles so Owli can
+  // be disabled or reconfigured without erasing styles owned by the website.
+  const originalStates = new WeakMap();
+
   function effectiveEnabled() {
-    if ((settings.exceptions ?? []).includes(hostname)) return false;
-    const override = settings.siteOverrides?.[hostname];
-    return override ?? settings.enabled;
+    if (settings.exceptions.includes(hostname)) return false;
+    const override = settings.siteOverrides[hostname];
+    return typeof override === "boolean" ? override : settings.enabled;
   }
 
   function isExcluded(el) {
-    return Boolean(el.closest([
-      "pre", "code", "kbd", "samp", "svg", "math",
-      "script", "style", "select", "option",
-      "[contenteditable='false']",
-      "[aria-hidden='true']"
-    ].join(",")));
+    return Boolean(el.closest(EXCLUDED_SELECTOR));
   }
 
   function isEditable(el) {
-    return el.matches?.(EDITABLE_SELECTOR);
+    return Boolean(el.matches?.(EDITABLE_SELECTOR));
   }
 
-  function cleanText(el) {
-    return (("value" in el ? el.value : el.textContent) || "")
-      .replace(/\u200E|\u200F|\u202A|\u202B|\u202C|\u2066|\u2067|\u2068|\u2069/gu, "")
-      .trim();
+  function isInsideEditable(el) {
+    return Boolean(el.closest(EDITABLE_SELECTOR));
   }
 
-  function firstStrongDirection(text) {
-    for (const ch of text) {
-      if (ARABIC_RE.test(ch)) return "rtl";
-      if (LATIN_RE.test(ch)) return "ltr";
+  function rawText(el) {
+    return ("value" in el ? el.value : el.textContent) || "";
+  }
+
+  function rememberOriginalState(el) {
+    if (originalStates.has(el)) return;
+
+    const styles = {};
+    for (const prop of STYLE_PROPS) {
+      styles[prop] = {
+        value: el.style.getPropertyValue(prop),
+        priority: el.style.getPropertyPriority(prop)
+      };
     }
-    return null;
+
+    originalStates.set(el, {
+      hadDir: el.hasAttribute("dir"),
+      dir: el.getAttribute("dir"),
+      styles
+    });
   }
 
-  function directionStats(text) {
-    let rtl = 0;
-    let ltr = 0;
-    const chars = text.match(STRONG_RE) || [];
-    for (const ch of chars) {
-      if (ARABIC_RE.test(ch)) rtl++;
-      else if (LATIN_RE.test(ch)) ltr++;
+  function restoreOriginalState(el) {
+    const state = originalStates.get(el);
+
+    if (!state) {
+      for (const prop of STYLE_PROPS) el.style.removeProperty(prop);
+      el.removeAttribute("dir");
+    } else {
+      if (state.hadDir) el.setAttribute("dir", state.dir ?? "");
+      else el.removeAttribute("dir");
+
+      for (const prop of STYLE_PROPS) {
+        const saved = state.styles[prop];
+        if (saved.value) el.style.setProperty(prop, saved.value, saved.priority);
+        else el.style.removeProperty(prop);
+      }
+
+      originalStates.delete(el);
     }
-    return { rtl, ltr };
+
+    el.removeAttribute(PROCESSED);
   }
 
-  function preferredAlignment(text) {
-    const first = firstStrongDirection(text);
-    const { rtl, ltr } = directionStats(text);
-
-    if (!rtl && !ltr) return null;
-
-    // The first strong character is the safest paragraph-level signal.
-    // A dominance fallback helps with text beginning with numbers or punctuation.
-    if (first) return first;
-    return rtl >= ltr ? "rtl" : "ltr";
-  }
-
-  function rememberOriginalDir(el) {
-    if (!el.hasAttribute(ORIGINAL_DIR)) {
-      el.setAttribute(ORIGINAL_DIR, el.hasAttribute("dir") ? el.getAttribute("dir") : "");
+  function setStyle(el, prop, value) {
+    if (
+      el.style.getPropertyValue(prop) === value &&
+      el.style.getPropertyPriority(prop) === "important"
+    ) {
+      return;
     }
+    el.style.setProperty(prop, value, "important");
+  }
+
+  function removeStyle(el, prop) {
+    if (el.style.getPropertyValue(prop)) el.style.removeProperty(prop);
   }
 
   function setAutoDirection(el, text) {
-    const alignment = preferredAlignment(text);
-    if (!alignment) return;
+    const alignment = bidi.preferredAlignment(text);
 
-    rememberOriginalDir(el);
+    if (!alignment) {
+      if (el.hasAttribute(PROCESSED)) restoreOriginalState(el);
+      return;
+    }
+
+    rememberOriginalState(el);
     el.setAttribute(PROCESSED, "auto");
-    el.setAttribute("dir", "auto");
-    el.style.setProperty("text-align", alignment === "rtl" ? "right" : "left", "important");
 
-    // Do not force unicode-bidi here. dir=auto lets Firefox's Unicode bidi
+    if (el.getAttribute("dir") !== "auto") el.setAttribute("dir", "auto");
+    setStyle(el, "text-align", alignment === "rtl" ? "right" : "left");
+
+    // Do not force unicode-bidi here. dir=auto lets the browser's Unicode bidi
     // algorithm correctly arrange Persian, English, numbers, punctuation and links.
-    el.style.removeProperty("direction");
-    el.style.removeProperty("unicode-bidi");
+    removeStyle(el, "direction");
+    removeStyle(el, "unicode-bidi");
   }
 
   function setForcedDirection(el, dir) {
-    rememberOriginalDir(el);
+    rememberOriginalState(el);
     el.setAttribute(PROCESSED, dir);
-    el.setAttribute("dir", dir);
-    el.style.setProperty("direction", dir, "important");
-    el.style.setProperty("text-align", dir === "rtl" ? "right" : "left", "important");
-    el.style.setProperty("unicode-bidi", "isolate", "important");
+
+    if (el.getAttribute("dir") !== dir) el.setAttribute("dir", dir);
+    setStyle(el, "direction", dir);
+    setStyle(el, "text-align", dir === "rtl" ? "right" : "left");
+    setStyle(el, "unicode-bidi", "isolate");
   }
 
   function processElement(el) {
-    if (!(el instanceof HTMLElement) || isExcluded(el) || isEditable(el)) return;
+    if (!(el instanceof HTMLElement) || isExcluded(el) || isInsideEditable(el)) return;
 
-    const text = cleanText(el);
-    if (!text || text.length > 50000) return;
+    const text = bidi.cleanText(rawText(el));
+    if (!text) {
+      if (el.hasAttribute(PROCESSED)) restoreOriginalState(el);
+      return;
+    }
+    if (text.length > 50000) return;
 
     if (settings.mode === "rtl" || settings.mode === "ltr") {
       setForcedDirection(el, settings.mode);
@@ -138,30 +168,35 @@
   function processEditable(el) {
     if (!(el instanceof HTMLElement) || isExcluded(el)) return;
 
-    const text = cleanText(el);
-    rememberOriginalDir(el);
+    const text = bidi.cleanText(rawText(el));
+    rememberOriginalState(el);
     el.setAttribute(PROCESSED, "editable");
 
     if (settings.mode === "rtl" || settings.mode === "ltr") {
-      el.setAttribute("dir", settings.mode);
-      el.style.setProperty("direction", settings.mode, "important");
-      el.style.setProperty("text-align", settings.mode === "rtl" ? "right" : "left", "important");
+      if (el.getAttribute("dir") !== settings.mode) el.setAttribute("dir", settings.mode);
+      setStyle(el, "direction", settings.mode);
+      setStyle(el, "text-align", settings.mode === "rtl" ? "right" : "left");
+      removeStyle(el, "unicode-bidi");
     } else {
       // dir=auto updates naturally while typing and handles mixed input better
       // than repeatedly forcing RTL/LTR on every keystroke.
-      el.setAttribute("dir", "auto");
-      const alignment = preferredAlignment(text);
-      el.style.setProperty("text-align", alignment === "rtl" ? "right" : alignment === "ltr" ? "left" : "start", "important");
-      el.style.removeProperty("direction");
+      if (el.getAttribute("dir") !== "auto") el.setAttribute("dir", "auto");
+      const alignment = bidi.preferredAlignment(text);
+      setStyle(
+        el,
+        "text-align",
+        alignment === "rtl" ? "right" : alignment === "ltr" ? "left" : "start"
+      );
+      removeStyle(el, "direction");
+      removeStyle(el, "unicode-bidi");
     }
-    el.style.removeProperty("unicode-bidi");
   }
 
   function scan(root = document) {
     if (!effectiveEnabled()) return;
     document.documentElement.classList.add(ROOT_CLASS);
 
-    if (root instanceof HTMLElement) {
+    if (root instanceof Element) {
       if (root.matches(TEXT_SELECTOR)) processElement(root);
       if (isEditable(root)) processEditable(root);
     }
@@ -171,16 +206,7 @@
   }
 
   function restoreElement(el) {
-    el.style.removeProperty("direction");
-    el.style.removeProperty("text-align");
-    el.style.removeProperty("unicode-bidi");
-
-    const originalDir = el.getAttribute(ORIGINAL_DIR);
-    if (originalDir === "") el.removeAttribute("dir");
-    else if (originalDir !== null) el.setAttribute("dir", originalDir);
-
-    el.removeAttribute(PROCESSED);
-    el.removeAttribute(ORIGINAL_DIR);
+    restoreOriginalState(el);
   }
 
   function clearStyles() {
@@ -196,16 +222,25 @@
   let queued = false;
   const pendingRoots = new Set();
 
+  function addPendingRoot(root) {
+    if (root === document) {
+      pendingRoots.add(document.documentElement);
+    } else if (root && root.nodeType === Node.ELEMENT_NODE) {
+      pendingRoots.add(root);
+    }
+  }
+
   function queueScan(root) {
     if (!effectiveEnabled()) return;
-    if (root instanceof Element) pendingRoots.add(root);
-    if (queued) return;
+    addPendingRoot(root);
+    if (queued || pendingRoots.size === 0) return;
 
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
       const roots = [...pendingRoots];
       pendingRoots.clear();
+      if (!effectiveEnabled()) return;
       roots.forEach(scan);
     });
   }
@@ -214,11 +249,24 @@
     for (const mutation of mutations) {
       if (mutation.type === "characterData") {
         const parent = mutation.target.parentElement;
-        const block = parent?.closest(TEXT_SELECTOR);
+        if (!parent) continue;
+
+        const editable = parent.closest(EDITABLE_SELECTOR);
+        if (editable) {
+          queueScan(editable);
+          continue;
+        }
+
+        const block = parent.closest(TEXT_SELECTOR);
         if (block) queueScan(block);
       } else {
         mutation.addedNodes.forEach((node) => {
-          if (node.nodeType === Node.ELEMENT_NODE) queueScan(node);
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            queueScan(node);
+          } else if (node.nodeType === Node.TEXT_NODE) {
+            const block = node.parentElement?.closest(TEXT_SELECTOR);
+            if (block) queueScan(block);
+          }
         });
       }
     }
@@ -231,21 +279,34 @@
     }
   }, true);
 
-  api.storage.local.get(settings).then((saved) => {
-    settings = { ...settings, ...saved };
+  (async () => {
+    try {
+      const saved = await api.storage.local.get(sanitizeSettings(DEFAULT_SETTINGS));
+      settings = sanitizeSettings(saved);
+    } catch (error) {
+      console.error("Owli: failed to load settings", error);
+    }
+
     apply();
     observer.observe(document.documentElement, {
       subtree: true,
       childList: true,
       characterData: true
     });
-  });
+  })();
 
   api.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
+
+    let shouldApply = false;
     for (const [key, change] of Object.entries(changes)) {
-      settings[key] = change.newValue;
+      if (!RELEVANT_STORAGE_KEYS.has(key)) continue;
+      settings = { ...settings, [key]: change.newValue };
+      shouldApply = true;
     }
+
+    if (!shouldApply) return;
+    settings = sanitizeSettings(settings);
     apply();
   });
 
@@ -254,5 +315,6 @@
       apply();
       return Promise.resolve({ enabled: effectiveEnabled(), hostname });
     }
+    return undefined;
   });
 })();

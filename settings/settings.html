@@ -2,8 +2,9 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Owli — تنظیمات</title>
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
@@ -11,33 +12,62 @@
 
     <aside class="sidebar">
       <div class="brand">
-        <svg class="owl-icon" viewBox="0 0 32 32" fill="none">
-          <ellipse cx="16" cy="18" rx="10" ry="11" fill="#e8c97e"/>
-          <ellipse cx="16" cy="20" rx="7" ry="7" fill="#f5e6b8"/>
-          <polygon points="10,9 13,4 16,9" fill="#e8c97e"/>
-          <polygon points="16,9 19,4 22,9" fill="#e8c97e"/>
-          <circle cx="12.5" cy="15" r="4" fill="white"/>
-          <circle cx="19.5" cy="15" r="4" fill="white"/>
-          <circle cx="12.5" cy="15" r="2" fill="#2d2010"/>
-          <circle cx="19.5" cy="15" r="2" fill="#2d2010"/>
-          <circle cx="13.2" cy="14.2" r=".8" fill="white"/>
-          <circle cx="20.2" cy="14.2" r=".8" fill="white"/>
-          <polygon points="14.5,19 16,22 17.5,19" fill="#d4911a"/>
-        </svg>
+        <span class="logo-badge" aria-hidden="true">
+          <svg class="owl-icon" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <ellipse cx="16" cy="18" rx="10" ry="11" fill="#e8c97e"/>
+            <ellipse cx="16" cy="20" rx="7" ry="7" fill="#f5e6b8"/>
+            <polygon points="10,9 13,4 16,9" fill="#e8c97e"/>
+            <polygon points="16,9 19,4 22,9" fill="#e8c97e"/>
+            <circle cx="12.5" cy="15" r="4" fill="white"/>
+            <circle cx="19.5" cy="15" r="4" fill="white"/>
+            <circle cx="12.5" cy="15" r="2" fill="#2d2010"/>
+            <circle cx="19.5" cy="15" r="2" fill="#2d2010"/>
+            <circle cx="13.2" cy="14.2" r=".8" fill="white"/>
+            <circle cx="20.2" cy="14.2" r=".8" fill="white"/>
+            <polygon points="14.5,19 16,22 17.5,19" fill="#d4911a"/>
+          </svg>
+        </span>
         <span>Owli</span>
       </div>
-      <nav>
-        <a href="#general" class="nav-link active" data-section="general">کلی</a>
-        <a href="#exceptions" class="nav-link" data-section="exceptions">استثناها</a>
-        <a href="#about" class="nav-link" data-section="about">درباره</a>
+
+      <nav aria-label="بخش‌های تنظیمات">
+        <a href="#general" class="nav-link active" data-section="general" aria-current="page">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 5h12M4 10h12M4 15h12"/>
+            <circle cx="7" cy="5" r="1.5" fill="currentColor" stroke="none"/>
+            <circle cx="13" cy="10" r="1.5" fill="currentColor" stroke="none"/>
+            <circle cx="8" cy="15" r="1.5" fill="currentColor" stroke="none"/>
+          </svg>
+          <span>کلی</span>
+        </a>
+        <a href="#exceptions" class="nav-link" data-section="exceptions">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 2.5 16 5v4.5c0 3.6-2.4 6.6-6 8-3.6-1.4-6-4.4-6-8V5l6-2.5Z"/>
+            <path d="M7.5 10.2 9.3 12l3.4-3.8"/>
+          </svg>
+          <span>استثناها</span>
+        </a>
+        <a href="#about" class="nav-link" data-section="about">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <circle cx="10" cy="10" r="7.5"/>
+            <path d="M10 9v4.5"/>
+            <circle cx="10" cy="6.3" r=".8" fill="currentColor" stroke="none"/>
+          </svg>
+          <span>درباره</span>
+        </a>
       </nav>
+
+      <p class="sidebar-note">آفلاین، سبک و بدون ردیابی</p>
     </aside>
 
     <main>
 
       <!-- General -->
-      <section id="general" class="section active">
-        <h2>تنظیمات کلی</h2>
+      <section id="general" class="section active" aria-labelledby="generalTitle">
+        <div class="section-heading">
+          <h2 id="generalTitle">تنظیمات کلی</h2>
+          <p class="section-desc">رفتار پیش‌فرض Owli در همه سایت‌ها را تنظیم کنید.</p>
+        </div>
 
         <div class="card">
           <div class="row">
@@ -46,8 +76,8 @@
               <div class="row-sub">بر روی همه سایت‌ها اعمال می‌شود</div>
             </div>
             <label class="toggle">
-              <input id="globalEnabled" type="checkbox">
-              <span class="track"><span class="thumb"></span></span>
+              <input id="globalEnabled" type="checkbox" aria-label="فعال بودن Owli">
+              <span class="track" aria-hidden="true"><span class="thumb"></span></span>
             </label>
           </div>
         </div>
@@ -78,34 +108,73 @@
             </label>
           </div>
         </div>
+
+        <div class="card">
+          <div>
+            <div class="card-label">پشتیبان‌گیری از تنظیمات</div>
+            <p class="card-desc">تنظیمات را در یک فایل JSON ذخیره یا روی دستگاه دیگری بازیابی کنید.</p>
+          </div>
+          <div class="button-row">
+            <button id="exportSettings" class="btn btn-secondary" type="button">دریافت فایل تنظیمات</button>
+            <button id="importSettings" class="btn btn-secondary" type="button">ورود از فایل</button>
+            <input id="importFile" type="file" accept="application/json,.json" hidden>
+          </div>
+          <p id="dataStatus" class="status-message" role="status" aria-live="polite"></p>
+        </div>
       </section>
 
       <!-- Exceptions -->
-      <section id="exceptions" class="section">
-        <h2>سایت‌های استثنا</h2>
-        <p class="section-desc">این سایت‌ها از تغییر جهت متن مستثنا می‌شوند.</p>
+      <section id="exceptions" class="section" aria-labelledby="exceptionsTitle">
+        <div class="section-heading">
+          <h2 id="exceptionsTitle">سایت‌های استثنا</h2>
+          <p class="section-desc">این سایت‌ها از تغییر جهت متن مستثنا می‌شوند.</p>
+        </div>
 
         <div class="card">
-          <div class="add-row">
+          <form id="addSiteForm" class="add-row" novalidate>
+            <label class="sr-only" for="newSiteInput">دامنه سایت</label>
             <input id="newSiteInput" type="text"
               placeholder="مثال: github.com"
               autocomplete="off" spellcheck="false" dir="ltr">
-            <button id="addSiteBtn" type="button">افزودن</button>
-          </div>
-          <p id="inputError" class="input-error"></p>
+            <button id="addSiteBtn" type="submit">افزودن</button>
+          </form>
+          <p id="inputError" class="input-error" role="alert"></p>
         </div>
 
         <div class="card" id="exceptionsCard">
+          <div class="card-header">
+            <span class="card-label">دامنه‌های مستثنا</span>
+            <div class="card-header-actions">
+              <span id="exceptionCount" class="count-badge">۰</span>
+              <button id="clearExceptions" class="link-btn link-btn--danger" type="button" hidden>پاک کردن همه</button>
+            </div>
+          </div>
           <ul id="exceptionList" class="exception-list"></ul>
           <p id="noExceptions" class="empty-state">هیچ استثنایی ثبت نشده.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-label">تنظیمات اختصاصی سایت‌ها</span>
+            <div class="card-header-actions">
+              <span id="overrideCount" class="count-badge">۰</span>
+              <button id="clearOverrides" class="link-btn link-btn--danger" type="button" hidden>پاک کردن همه</button>
+            </div>
+          </div>
+          <p class="card-desc">با کلید فعال/غیرفعال در پنجره افزونه برای هر سایت ساخته می‌شود.</p>
+          <ul id="overrideList" class="exception-list"></ul>
+          <p id="noOverrides" class="empty-state">هیچ تنظیم اختصاصی ثبت نشده.</p>
         </div>
       </section>
 
       <!-- About -->
-      <section id="about" class="section">
-        <h2>درباره Owli</h2>
+      <section id="about" class="section" aria-labelledby="aboutTitle">
+        <div class="section-heading">
+          <h2 id="aboutTitle">درباره Owli</h2>
+        </div>
+
         <div class="card about-card">
-          <svg class="about-owl" viewBox="0 0 64 64" fill="none">
+          <svg class="about-owl" viewBox="0 0 64 64" fill="none" aria-hidden="true">
             <ellipse cx="32" cy="38" rx="20" ry="22" fill="#e8c97e"/>
             <ellipse cx="32" cy="42" rx="14" ry="14" fill="#f5e6b8"/>
             <polygon points="20,18 26,8 32,18" fill="#e8c97e"/>
@@ -124,11 +193,17 @@
             <p class="about-desc">ابزار هوشمند تنظیم جهت متن برای فارسی، عربی و متن‌های ترکیبی. بلوک‌های کد همیشه چپ‌چین می‌مانند.</p>
           </div>
         </div>
+
+        <div class="card">
+          <div class="card-label">حریم خصوصی</div>
+          <p class="card-desc">Owli هیچ داده‌ای از صفحات وب جمع‌آوری یا به سرور خارجی ارسال نمی‌کند. تنظیمات و فونت افزونه به‌صورت محلی و آفلاین در دسترس هستند.</p>
+        </div>
       </section>
 
     </main>
   </div>
 
+  <script src="../shared/settings-utils.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

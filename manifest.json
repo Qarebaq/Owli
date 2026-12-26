@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Owli",
-  "version": "1.2.0",
-  "description": "اصلاح هوشمند راست‌چین و چپ‌چین متن‌های فارسی، عربی، لاتین و ترکیبی بدون به‌هم‌ریختن کد و رابط کاربری.",
+  "version": "1.3.0",
+  "description": "اصلاح هوشمند راست‌چین و چپ‌چین متن‌های فارسی، عربی، عبری، لاتین و ترکیبی بدون به‌هم‌ریختن کد و رابط کاربری.",
   "permissions": [
     "storage",
     "activeTab"
@@ -36,6 +36,8 @@
         "<all_urls>"
       ],
       "js": [
+        "shared/bidi.js",
+        "shared/settings-utils.js",
         "content.js"
       ],
       "css": [
