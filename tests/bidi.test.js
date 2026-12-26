@@ -8,11 +8,10 @@ test("cleanText removes bidi control characters and trims", () => {
   assert.equal(bidi.cleanText(null), "");
 });
 
-test("firstStrongDirection detects Persian, Arabic, Hebrew and Latin", () => {
+test("firstStrongDirection detects Persian, Arabic and Latin", () => {
   assert.equal(bidi.firstStrongDirection("سلام hello"), "rtl");
   assert.equal(bidi.firstStrongDirection("hello سلام"), "ltr");
   assert.equal(bidi.firstStrongDirection("مرحبا بالعالم"), "rtl");
-  assert.equal(bidi.firstStrongDirection("שלום עולם"), "rtl");
   assert.equal(bidi.firstStrongDirection("12345 !!!"), null);
 });
 
